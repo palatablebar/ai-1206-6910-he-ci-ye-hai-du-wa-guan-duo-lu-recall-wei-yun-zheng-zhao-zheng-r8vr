@@ -16,6 +16,16 @@
 - `thermal_vector`: 5 维绝热性能特征向量 `[vacuum_retention, mli_shield_index, neck_heat_leak_inv, valve_seal_score, hold_pressure_stability]`。
 - `daily_boiloff_pct`: 日蒸发损耗率（百分比，如 `0.28` 表示 `0.28%/day`）。
 - `permit_windows`: 危运证照时间段列表 `[valid_from_utc, valid_until_utc)`，支持 `Z` 与 `+HH:MM` / `-HH:MM` 时区偏移，统一转 UTC 比较。
+- `permits[].dewar_id` 为证照归属字段。归属指向其它罐的证照为错挂证照，`PERMIT_OWNERSHIP_MISMATCH` 隔离且不得用于改派；归属字段变更后旧核验结果必须失效（缓存签名包含归属字段）。归属留空视为未标注，不会被当作已归属放行。
+
+### 1.3 证照撞窗处置 (`PermitWindowCollision` / `CollisionResponse`)
+- 同一承运商下，证照窗口在同一罐上嵌套或重叠（`SAME_VESSEL_NESTED` / `SAME_VESSEL_OVERLAP`），或跨罐重叠（`CROSS_VESSEL_OVERLAP`），属于撞窗。
+- 撞窗核验必须覆盖承运商全部在册罐（含未进入召回候选池的罐），任一撞窗证照一律停用（`suspended_permit_ids`），不得用于放行或改派；保留全部有效证照的罐可继续用未撞窗证照放行。
+- 处置决策 `disposition ∈ {SWITCH_CARRIER, DEFER}`：结合医院补液紧急程度（`emergency_tier`）与备选证照有效余量决定。
+  - 仅当订单紧急（`tier ≤ urgent_tier_max`）且备选证照剩余有效期 `≥ max(absolute_min_validity_hours, 在途小时 + min_switch_validity_hours, transit_margin_hours)` 时换承运商（`SWITCH_CARRIER`）。
+  - 否则暂缓（`DEFER`），并以 `risk_flag` 标注原因：`NO_ALTERNATIVE`（无备选）、`EXPIRING_ALTERNATIVE_PERMIT`（备选证照接近到期，换了也可能白备车）、`ALTERNATIVE_AVAILABLE_BUT_ORDER_NOT_URGENT`（备选充裕但订单不急，暂不占用）。
+- 改派目标（备选罐 + 备选证照 + 实际承运商）写入放行台账 `REASSIGNED` 行；暂缓写入 `QUARANTINED` 行，二者均在 `metadata.disposition` 记下处置与实际用证（`actual_permit_id`）。
+- 低于医院请求纯度的罐（`purity_pct < target_purity_pct`）以 `PURITY_BELOW_REQUEST` 隔离，不得进入精排。
 
 ## 2. 核心数学公式与数值容限
 
@@ -44,7 +54,11 @@
 | `ERR_LOW_PURITY` | `dewar_req_lexer` | 氦气纯度低于医院超导磁体要求 |
 | `PERMIT_EXPIRED_BOUNDARY` | `hazmat_permit_gate` | 核验时间等于或晚于半开区间右端点 |
 | `PERMIT_NOT_YET_ACTIVE` | `hazmat_permit_gate` | 核验时间早于证照生效起始时间 |
-| `PERMIT_WINDOW_OVERLAP` | `hazmat_permit_gate` | 同一容器或承运商存在重叠有效证照窗口 |
+| `PERMIT_WINDOW_OVERLAP` | `hazmat_permit_gate` | 同一承运商存在同罐嵌套/重叠或跨罐重叠有效证照窗口（覆盖未召回罐） |
+| `PERMIT_OWNERSHIP_MISMATCH` | `hazmat_permit_gate` | 证照归属字段指向其它罐，属错挂证照，不得用于改派 |
+| `PURITY_BELOW_REQUEST` | `hazmat_permit_gate` | 罐纯度低于医院请求纯度，不得进入精排 |
 | `BOILOFF_EXCEEDED` | `hazmat_permit_gate` | 容器日蒸发率超过生效策略限运阈值 |
+| `PERMIT_COLLISION_REASSIGNED` | `hazmat_permit_gate` | 撞窗后按紧急程度与有效余量改派备选承运商 |
+| `PERMIT_COLLISION_DEFERRED` | `hazmat_permit_gate` | 撞窗后暂缓，避免备选证照到期白备车 |
 | `STALE_POLICY_VERSION` | `hazmat_policy_vault` | 乐观锁期望版本号与当前生效版本不一致 |
 | `EMPTY_HITS` / `NO_RELEVANT_GT` / `EMPTY_BOTH` | `dewar_eval_suite` | 离线评测空检索集或零正样本切片标识 |

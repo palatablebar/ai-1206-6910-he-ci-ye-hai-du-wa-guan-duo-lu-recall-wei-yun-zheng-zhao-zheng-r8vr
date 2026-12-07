@@ -100,10 +100,23 @@ class HeliumAuditLedgerService:
         releases = [e for e in entries if e.decision == "RELEASED"]
         quarantines = [e for e in entries if e.decision == "QUARANTINED"]
         allocations = [e for e in entries if e.decision == "ALLOCATED"]
+        reassignments = [e for e in entries if e.decision == "REASSIGNED"]
         reason_hist: dict[str, int] = {}
         for item in quarantines:
             for code in item.reason_codes:
                 reason_hist[code] = reason_hist.get(code, 0) + 1
+        disposition_hist: dict[str, int] = {}
+        for item in quarantines:
+            meta = item.metadata or {}
+            if meta.get("role") == "held_alternative":
+                # This row records the same deferral decision applied to the held
+                # alternative; counting it again would double-count the disposition.
+                continue
+            disposition = meta.get("disposition", {})
+            if isinstance(disposition, Mapping):
+                code = str(disposition.get("disposition", "")).strip()
+                if code:
+                    disposition_hist[code] = disposition_hist.get(code, 0) + 1
         summary = {
             "policy_version": self.active_policy_version,
             "config_hash": self.active_config_hash,
@@ -111,7 +124,10 @@ class HeliumAuditLedgerService:
             "release_count": len(releases),
             "quarantine_count": len(quarantines),
             "allocation_count": len(allocations),
+            "reassignment_count": len(reassignments),
             "quarantine_reason_histogram": reason_hist,
+            "collision_disposition_histogram": disposition_hist,
+            "released_actual_permit_ids": sorted({e.permit_id for e in releases if e.permit_id}),
         }
         self._summary_cache[cache_key] = dict(summary)
         return summary
@@ -172,6 +188,7 @@ class HeliumAuditLedgerService:
             "releases": [e.to_dict() for e in entries if e.decision == "RELEASED"],
             "quarantined_orders": [e.to_dict() for e in entries if e.decision == "QUARANTINED"],
             "allocations": [e.to_dict() for e in entries if e.decision == "ALLOCATED"],
+            "reassignments": [e.to_dict() for e in entries if e.decision == "REASSIGNED"],
         }
         serialized = json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False)
         digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()

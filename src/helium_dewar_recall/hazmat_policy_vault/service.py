@@ -44,6 +44,10 @@ class HazmatPolicyVaultService:
             raise ValueError("min_purity_pct must be within [95.0, 100.0]")
         if payload.rrf_k <= 0 or payload.temperature <= 0:
             raise ValueError("rrf_k and temperature must be positive")
+        if payload.urgent_tier_max < 1 or payload.urgent_tier_max > 3:
+            raise ValueError("urgent_tier_max must be within [1, 3]")
+        if payload.min_switch_validity_hours < 0 or payload.transit_margin_hours < 0:
+            raise ValueError("validity-switch thresholds cannot be negative")
         if not payload.allowed_hazard_classes:
             raise ValueError("allowed_hazard_classes cannot be empty")
 

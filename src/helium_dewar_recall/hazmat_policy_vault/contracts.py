@@ -35,6 +35,10 @@ class PolicyRulePayload:
     min_propensity: float
     temperature: float
     effective_utc: str
+    urgent_tier_max: int = 1
+    min_switch_validity_hours: float = 6.0
+    transit_margin_hours: float = 2.0
+    absolute_min_validity_hours: float = 0.0
 
     @classmethod
     def from_mapping(cls, raw: Mapping[str, Any]) -> PolicyRulePayload:
@@ -55,6 +59,10 @@ class PolicyRulePayload:
             min_propensity=float(raw.get("min_propensity", 0.08)),
             temperature=float(raw.get("temperature", 1.15)),
             effective_utc=str(raw.get("effective_utc", "2026-01-01T00:00:00Z")),
+            urgent_tier_max=int(raw.get("urgent_tier_max", 1)),
+            min_switch_validity_hours=float(raw.get("min_switch_validity_hours", 6.0)),
+            transit_margin_hours=float(raw.get("transit_margin_hours", 2.0)),
+            absolute_min_validity_hours=float(raw.get("absolute_min_validity_hours", 0.0)),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -69,6 +77,10 @@ class PolicyRulePayload:
             "min_propensity": self.min_propensity,
             "temperature": self.temperature,
             "effective_utc": self.effective_utc,
+            "urgent_tier_max": self.urgent_tier_max,
+            "min_switch_validity_hours": self.min_switch_validity_hours,
+            "transit_margin_hours": self.transit_margin_hours,
+            "absolute_min_validity_hours": self.absolute_min_validity_hours,
         }
 
 

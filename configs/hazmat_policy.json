@@ -12,5 +12,9 @@
   "rrf_k": 60,
   "ips_gamma": 0.35,
   "min_propensity": 0.08,
-  "temperature": 1.15
+  "temperature": 1.15,
+  "urgent_tier_max": 1,
+  "min_switch_validity_hours": 6.0,
+  "transit_margin_hours": 2.0,
+  "absolute_min_validity_hours": 0.0
 }

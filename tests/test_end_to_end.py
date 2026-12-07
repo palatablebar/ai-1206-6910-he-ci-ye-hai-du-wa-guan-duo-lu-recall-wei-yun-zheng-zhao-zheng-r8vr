@@ -125,6 +125,42 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(rc_stale, 2)
         self.assertEqual(json.loads(buf_err.getvalue())["code"], "STALE_POLICY_VERSION")
 
+    def test_collision_dispatch_records_disposition_and_actual_permit(self) -> None:
+        export_path = Path(self._tmpdir.name) / "collision_ledger.json"
+        out = self.bus.run_demo_scenario(export_path=export_path)
+
+        # CAR-SH-01 has cross-vessel overlapping windows on DW-SH-250-001/002.
+        first = out["dispatch_plans"][0]["gate"]
+        self.assertIn("carrier_audit", first)
+        self.assertTrue(first["carrier_audit"]["collisions"])
+
+        summary = out["ledger_summary"]
+        self.assertEqual(summary["collision_disposition_histogram"]["SWITCH_CARRIER"], 2)
+        self.assertEqual(summary["collision_disposition_histogram"]["DEFER"], 2)
+        # Both permission-collided vessels in REQ-01 resolve to the same single
+        # healthy replacement vessel, so only one reassignment row is written.
+        self.assertEqual(summary["reassignment_count"], 1)
+
+        quarantined = self.bus.ledger.list_entries("QUARANTINED")
+        collision_rows = [e for e in quarantined if e.metadata.get("stage") == "permit_collision_gate"]
+        self.assertTrue(collision_rows)
+        for row in collision_rows:
+            self.assertIn("disposition", row.metadata)
+            self.assertIn("blocked_permit_ids", row.metadata)
+
+        reassigned = self.bus.ledger.list_entries("REASSIGNED")
+        self.assertEqual(len(reassigned), 1)
+        # The ledger row for a reassignment must carry the replacement vessel and
+        # the actual permit that will be used, not the blocked one.
+        for row in reassigned:
+            self.assertTrue(row.metadata["actual_permit_id"])
+            self.assertEqual(row.permit_id, row.metadata["actual_permit_id"])
+            self.assertIn(row.permit_id, summary["released_actual_permit_ids"])
+            self.assertNotIn(row.permit_id, {"HZ-2026-8801", "HZ-2026-8802"})
+            self.assertNotIn(row.dewar_id, {"DW-SH-250-001", "DW-SH-250-002"})
+        self.assertTrue(self.bus.ledger.verify_hash_chain().valid)
+
+
 
 if __name__ == "__main__":
     unittest.main()

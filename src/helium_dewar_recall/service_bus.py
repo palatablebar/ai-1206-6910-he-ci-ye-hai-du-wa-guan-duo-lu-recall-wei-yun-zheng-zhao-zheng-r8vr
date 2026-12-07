@@ -10,7 +10,11 @@ from helium_dewar_recall.cryo_depot_recall import CryoDepotRecallService, DewarV
 from helium_dewar_recall.db_wal import WalDatabase, utc_iso_now
 from helium_dewar_recall.dewar_eval_suite import DewarEvalSuiteService
 from helium_dewar_recall.dewar_req_lexer import DewarReqLexerService, ParsedDewarRequest
-from helium_dewar_recall.hazmat_permit_gate import GatePolicyConfig, HazmatPermitGateService
+from helium_dewar_recall.hazmat_permit_gate import (
+    DISPOSITION_SWITCH_CARRIER,
+    GateDecision,
+    HazmatPermitGateService,
+)
 from helium_dewar_recall.hazmat_policy_vault import HazmatPolicyVaultService, PolicyRulePayload
 from helium_dewar_recall.helium_audit_ledger import HeliumAuditLedgerService
 from helium_dewar_recall.vessel_quota_alloc import HospitalQuotaDemand, VesselQuotaAllocService
@@ -104,30 +108,147 @@ class DewarRecallServiceBus:
         for req in lexed.valid_requests:
             recall_res = self.recall.retrieve(req, fleet_specs, top_k=top_k, fusion_mode=fusion_mode)
             candidate_vessels = [c.vessel for c in recall_res.candidates]
+            # Collision verification always spans the full fleet, including vessels
+            # that recall did not return, so nested or cross-vessel windows are not missed.
             gate_summary = self.gate.evaluate_fleet(
                 candidate_vessels,
                 check_utc=eval_utc,
                 target_connector=req.connector_std,
                 target_volume_liters=req.volume_liters,
+                target_purity_pct=req.purity_pct,
+                audit_vessels=fleet_specs,
             )
 
+            candidate_by_id = {c.dewar_id: c.vessel for c in recall_res.candidates}
+            collision_responses: list[dict[str, Any]] = []
+            reassignments: dict[str, dict[str, Any]] = {}
+            deferred_dwar_ids: dict[str, dict[str, Any]] = {}
+
             for q_dec in gate_summary.quarantined:
-                self.ledger.record_decision(
-                    request_id=req.request_id,
-                    hospital_id=req.hospital_code,
-                    dewar_id=q_dec.dewar_id,
-                    decision="QUARANTINED",
-                    reason_codes=q_dec.isolation_reasons,
-                    boiloff_pct=q_dec.effective_boiloff_pct,
-                    permit_id=q_dec.active_permit_id,
-                    config_hash=active_policy.config_hash,
-                    metadata={"stage": "hazmat_permit_gate", "overlap_permits": list(q_dec.overlap_permit_ids)},
-                )
+                is_collision = bool(q_dec.overlap_permit_ids or q_dec.suspended_permit_ids)
+                if is_collision:
+                    response = self._plan_collision_response(
+                        q_dec,
+                        gate_summary,
+                        candidate_by_id,
+                        eval_utc,
+                        req.emergency_tier,
+                    )
+                    collision_responses.append(response.to_dict())
+                    if (
+                        response.disposition.disposition != DISPOSITION_SWITCH_CARRIER
+                        and response.disposition.alternative_dewar_id
+                    ):
+                        # A near-expiry alternative chosen as "defer" must not be
+                        # released for this request, or the switch would burn a
+                        # vehicle run on a permit about to lapse.
+                        deferred_dwar_ids[response.disposition.alternative_dewar_id] = {
+                            "blocked_dewar_id": q_dec.dewar_id,
+                            "blocked_permit_ids": list(response.blocked_permit_ids),
+                            "blocked_carrier_ids": list(response.blocked_carrier_ids),
+                            "disposition": response.disposition.to_dict(),
+                        }
+                    metadata: dict[str, Any] = {
+                        "stage": "permit_collision_gate",
+                        "collision_kinds": list(response.collision_kinds),
+                        "blocked_permit_ids": list(response.blocked_permit_ids),
+                        "blocked_carrier_ids": list(response.blocked_carrier_ids),
+                        "actual_permit_id": q_dec.active_permit_id,
+                        "ownership_mismatch_permits": list(q_dec.ownership_mismatch_permit_ids),
+                        "disposition": response.disposition.to_dict(),
+                    }
+                    self.ledger.record_decision(
+                        request_id=req.request_id,
+                        hospital_id=req.hospital_code,
+                        dewar_id=q_dec.dewar_id,
+                        decision="QUARANTINED",
+                        reason_codes=q_dec.isolation_reasons,
+                        boiloff_pct=q_dec.effective_boiloff_pct,
+                        permit_id=q_dec.active_permit_id,
+                        config_hash=active_policy.config_hash,
+                        metadata=metadata,
+                    )
+                    if (
+                        response.disposition.disposition == DISPOSITION_SWITCH_CARRIER
+                        and response.alternative_decision is not None
+                        and response.alternative_decision.dewar_id not in reassignments
+                    ):
+                        alt = response.alternative_decision
+                        reassignments[alt.dewar_id] = {
+                            "reassigned_from_dewar_id": q_dec.dewar_id,
+                            "blocked_permit_ids": list(response.blocked_permit_ids),
+                            "blocked_carrier_ids": list(response.blocked_carrier_ids),
+                            "collision_kinds": list(response.collision_kinds),
+                            "actual_permit_id": alt.active_permit_id,
+                            "actual_carrier_id": alt.active_carrier_id,
+                            "disposition": response.disposition.to_dict(),
+                        }
+                        # The replacement vessel is what actually carries this run's
+                        # permit, so its dewar_id / permit_id go on the ledger row.
+                        self.ledger.record_decision(
+                            request_id=req.request_id,
+                            hospital_id=req.hospital_code,
+                            dewar_id=alt.dewar_id,
+                            decision="REASSIGNED",
+                            reason_codes=(response.disposition.reason_code,),
+                            boiloff_pct=alt.effective_boiloff_pct,
+                            permit_id=alt.active_permit_id,
+                            config_hash=active_policy.config_hash,
+                            metadata={
+                                "stage": "permit_collision_gate",
+                                "replaced_dewar_id": q_dec.dewar_id,
+                                "replacement_carrier_id": alt.active_carrier_id,
+                                "blocked_permit_ids": list(response.blocked_permit_ids),
+                                "blocked_carrier_ids": list(response.blocked_carrier_ids),
+                                "actual_permit_id": alt.active_permit_id,
+                                "disposition": response.disposition.to_dict(),
+                            },
+                        )
+                else:
+                    self.ledger.record_decision(
+                        request_id=req.request_id,
+                        hospital_id=req.hospital_code,
+                        dewar_id=q_dec.dewar_id,
+                        decision="QUARANTINED",
+                        reason_codes=q_dec.isolation_reasons,
+                        boiloff_pct=q_dec.effective_boiloff_pct,
+                        permit_id=q_dec.active_permit_id,
+                        config_hash=active_policy.config_hash,
+                        metadata={
+                            "stage": "hazmat_permit_gate",
+                            "overlap_permits": list(q_dec.overlap_permit_ids),
+                            "actual_permit_id": q_dec.active_permit_id,
+                            "ownership_mismatch_permits": list(q_dec.ownership_mismatch_permit_ids),
+                        },
+                    )
 
             approved_by_id = {d.dewar_id: d for d in gate_summary.approved}
             rank_inputs = []
             for cand in recall_res.candidates:
                 if cand.dewar_id not in approved_by_id:
+                    continue
+                if cand.dewar_id in deferred_dwar_ids:
+                    held = deferred_dwar_ids[cand.dewar_id]
+                    self.ledger.record_decision(
+                        request_id=req.request_id,
+                        hospital_id=req.hospital_code,
+                        dewar_id=cand.dewar_id,
+                        decision="QUARANTINED",
+                        reason_codes=("PERMIT_COLLISION_DEFERRED",),
+                        boiloff_pct=cand.vessel.daily_boiloff_pct,
+                        permit_id=approved_by_id[cand.dewar_id].active_permit_id,
+                        config_hash=active_policy.config_hash,
+                        metadata={
+                            "stage": "permit_collision_gate",
+                            "role": "held_alternative",
+                            "blocked_dewar_id": held["blocked_dewar_id"],
+                            "blocked_permit_ids": held["blocked_permit_ids"],
+                            "blocked_carrier_ids": held["blocked_carrier_ids"],
+                            "actual_permit_id": approved_by_id[cand.dewar_id].active_permit_id,
+                            "disposition": held["disposition"],
+                            "deferred_for_requests": [req.request_id],
+                        },
+                    )
                     continue
                 approved_pool_ids.add(cand.dewar_id)
                 transit_hrs = max(0.5, cand.vessel.distance_km / 55.0)
@@ -148,6 +269,17 @@ class DewarRecallServiceBus:
             rank_out = self.ranker.score_batch(rank_inputs)
             for r_item in rank_out.ranked_items:
                 dec = approved_by_id[r_item.dewar_id]
+                release_meta: dict[str, Any] = {
+                    "stage": "boiloff_ips_ranker",
+                    "rank_position": r_item.rank_position,
+                    "debiased_score": round(r_item.debiased_score, 6),
+                    "ips_weight": round(r_item.ips_weight, 4),
+                    "actual_permit_id": dec.active_permit_id,
+                    "actual_carrier_id": dec.active_carrier_id,
+                }
+                if r_item.dewar_id in reassignments:
+                    release_meta["reassignment"] = reassignments[r_item.dewar_id]
+                    release_meta["actual_permit_id"] = reassignments[r_item.dewar_id]["actual_permit_id"]
                 self.ledger.record_decision(
                     request_id=req.request_id,
                     hospital_id=req.hospital_code,
@@ -157,12 +289,7 @@ class DewarRecallServiceBus:
                     boiloff_pct=dec.effective_boiloff_pct,
                     permit_id=dec.active_permit_id,
                     config_hash=active_policy.config_hash,
-                    metadata={
-                        "stage": "boiloff_ips_ranker",
-                        "rank_position": r_item.rank_position,
-                        "debiased_score": round(r_item.debiased_score, 6),
-                        "ips_weight": round(r_item.ips_weight, 4),
-                    },
+                    metadata=release_meta,
                 )
 
             affinity = 1.2 if any(c.vessel.depot_id == req.target_depot_id and c.dewar_id in approved_by_id for c in recall_res.candidates) else 0.85
@@ -180,11 +307,12 @@ class DewarRecallServiceBus:
                     "request": req.to_dict(),
                     "recall": recall_res.to_dict(),
                     "gate": gate_summary.to_dict(),
+                    "collision_responses": collision_responses,
                     "ranking": rank_out.to_dict(),
                 }
             )
 
-        supply_cap = len(approved_pool_ids) if total_supply is None else int(total_supply)
+        supply_cap = self._compute_supply_cap(approved_pool_ids, total_supply)
         quota_result = self.allocator.allocate(demands_for_alloc, total_supply=supply_cap)
         for row in quota_result.allocations:
             self.ledger.record_decision(
@@ -216,6 +344,72 @@ class DewarRecallServiceBus:
             "hash_chain_verification": self.ledger.verify_hash_chain().to_dict(),
             "export_summary": export_info,
         }
+
+    def _plan_collision_response(
+        self,
+        blocked: GateDecision,
+        gate_summary: Any,
+        candidate_by_id: Mapping[str, Any],
+        check_utc: str,
+        emergency_tier: int,
+    ) -> Any:
+        """Build alternative options from the already-approved pool and let the gate
+        weigh urgency versus remaining validity."""
+        audit = gate_summary.carrier_audit
+        collision_kinds: list[str] = []
+        blocked_carriers: list[str] = []
+        if audit is not None:
+            for collision in audit.collisions:
+                if blocked.dewar_id in collision.dewar_ids:
+                    if collision.collision_kind not in collision_kinds:
+                        collision_kinds.append(collision.collision_kind)
+                    if collision.carrier_id and collision.carrier_id not in blocked_carriers:
+                        blocked_carriers.append(collision.carrier_id)
+        for rec in self._vessel_fields_permits(candidate_by_id.get(blocked.dewar_id)):
+            if (
+                rec.permit_id in blocked.overlap_permit_ids
+                or rec.permit_id in blocked.suspended_permit_ids
+                or rec.permit_id in blocked.ownership_mismatch_permit_ids
+            ) and rec.carrier_id and rec.carrier_id not in blocked_carriers:
+                blocked_carriers.append(rec.carrier_id)
+
+        alternatives: list[tuple[GateDecision, float]] = []
+        for alt in gate_summary.approved:
+            if alt.dewar_id == blocked.dewar_id:
+                continue
+            if alt.active_carrier_id and alt.active_carrier_id in blocked_carriers:
+                continue
+            vessel = candidate_by_id.get(alt.dewar_id)
+            if vessel is None:
+                continue
+            distance_km = float(getattr(vessel, "distance_km", 50.0))
+            alternatives.append((alt, max(0.5, distance_km / 55.0)))
+
+        return self.gate.resolve_collision_response(
+            blocked=blocked,
+            collision_kinds=collision_kinds,
+            blocked_carrier_ids=blocked_carriers,
+            blocked_permit_ids=blocked.overlap_permit_ids or blocked.suspended_permit_ids,
+            alternative_options=alternatives,
+            check_utc=check_utc,
+            emergency_tier=emergency_tier,
+        )
+
+    @staticmethod
+    def _vessel_fields_permits(vessel: Any) -> list[Any]:
+        if vessel is None:
+            return []
+        from helium_dewar_recall.hazmat_permit_gate import HazmatPermitRecord
+
+        raw_permits = getattr(vessel, "permits", ())
+        return [
+            p if isinstance(p, HazmatPermitRecord) else HazmatPermitRecord.from_mapping(p)
+            for p in raw_permits
+        ]
+
+    @staticmethod
+    def _compute_supply_cap(approved_pool_ids: set[str], total_supply: int | None) -> int:
+        return len(approved_pool_ids) if total_supply is None else int(total_supply)
 
     def publish_policy_update(
         self,

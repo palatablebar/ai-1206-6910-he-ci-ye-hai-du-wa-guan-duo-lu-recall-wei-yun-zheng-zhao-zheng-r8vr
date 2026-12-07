@@ -1,15 +1,37 @@
 from helium_dewar_recall.hazmat_permit_gate.contracts import (
+    DISPOSITION_DEFER,
+    DISPOSITION_SWITCH_CARRIER,
+    REASON_COLLISION_DEFERRED,
+    REASON_REASSIGNED,
+    RISK_ALTERNATIVE_NOT_URGENT,
+    RISK_EXPIRING_ALTERNATIVE,
+    RISK_NO_ALTERNATIVE,
+    CarrierPermitAudit,
+    CollisionDispositionDecision,
+    CollisionResponse,
     GateBatchSummary,
     GateDecision,
     GatePolicyConfig,
     HazmatPermitRecord,
+    PermitWindowCollision,
 )
 from helium_dewar_recall.hazmat_permit_gate.service import HazmatPermitGateService
 
 __all__ = [
+    "CarrierPermitAudit",
+    "CollisionDispositionDecision",
+    "CollisionResponse",
+    "DISPOSITION_DEFER",
+    "DISPOSITION_SWITCH_CARRIER",
     "GateBatchSummary",
     "GateDecision",
     "GatePolicyConfig",
     "HazmatPermitRecord",
     "HazmatPermitGateService",
+    "PermitWindowCollision",
+    "REASON_COLLISION_DEFERRED",
+    "REASON_REASSIGNED",
+    "RISK_ALTERNATIVE_NOT_URGENT",
+    "RISK_EXPIRING_ALTERNATIVE",
+    "RISK_NO_ALTERNATIVE",
 ]

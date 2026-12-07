@@ -135,6 +135,8 @@ class DewarHttpRequestHandler(BaseHTTPRequestHandler):
                     check_utc=check_utc,
                     target_connector=body.get("target_connector"),
                     target_volume_liters=body.get("target_volume_liters"),
+                    target_purity_pct=body.get("target_purity_pct"),
+                    audit_vessels=body.get("audit_fleet"),
                 )
                 self._send_json(HTTPStatus.OK, summary.to_dict())
                 return
