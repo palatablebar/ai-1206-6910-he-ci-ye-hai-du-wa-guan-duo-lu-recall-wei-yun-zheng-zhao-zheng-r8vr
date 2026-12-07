@@ -1,0 +1,34 @@
+[
+  {
+    "query_id": "EQ-NORMAL-HIT",
+    "hospital_tier": 1,
+    "relevant_dewar_ids": ["DW-SH-250-001", "DW-CLEAN-TAIL-04"],
+    "retrieved_dewar_ids": ["DW-CLEAN-TAIL-04", "DW-SH-250-002", "DW-SH-250-001"],
+    "expected_quarantined_ids": ["DW-DIRTY-BOILOFF-03", "DW-DIRTY-BOUNDARY-01"],
+    "predicted_quarantined_ids": ["DW-DIRTY-BOILOFF-03", "DW-DIRTY-BOUNDARY-01"]
+  },
+  {
+    "query_id": "EQ-EMPTY-HITS",
+    "hospital_tier": 2,
+    "relevant_dewar_ids": ["DW-NJ-500-003"],
+    "retrieved_dewar_ids": [],
+    "expected_quarantined_ids": ["DW-DIRTY-OVERLAP-02"],
+    "predicted_quarantined_ids": []
+  },
+  {
+    "query_id": "EQ-NO-REL-GT",
+    "hospital_tier": 3,
+    "relevant_dewar_ids": [],
+    "retrieved_dewar_ids": ["DW-SH-100-004"],
+    "expected_quarantined_ids": [],
+    "predicted_quarantined_ids": []
+  },
+  {
+    "query_id": "EQ-EMPTY-BOTH",
+    "hospital_tier": 3,
+    "relevant_dewar_ids": [],
+    "retrieved_dewar_ids": [],
+    "expected_quarantined_ids": [],
+    "predicted_quarantined_ids": []
+  }
+]

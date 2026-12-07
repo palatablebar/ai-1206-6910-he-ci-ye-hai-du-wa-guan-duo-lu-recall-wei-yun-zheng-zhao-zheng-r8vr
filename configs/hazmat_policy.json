@@ -1,0 +1,16 @@
+{
+  "policy_name": "mri-cryo-hazmat-baseline-2026",
+  "version": 1,
+  "effective_utc": "2026-01-01T00:00:00Z",
+  "max_daily_boiloff_pct": 0.45,
+  "min_purity_pct": 99.995,
+  "allowed_hazard_classes": [
+    "CLASS-2.2-NONFLAMMABLE-CRYO",
+    "UN1963-HELIUM-REFRIGERATED"
+  ],
+  "volume_tolerance_ratio": 0.25,
+  "rrf_k": 60,
+  "ips_gamma": 0.35,
+  "min_propensity": 0.08,
+  "temperature": 1.15
+}

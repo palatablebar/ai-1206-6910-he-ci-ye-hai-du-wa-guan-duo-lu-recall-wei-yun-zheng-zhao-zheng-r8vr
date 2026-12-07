@@ -1,0 +1,67 @@
+[
+  {
+    "request_id": "\ufeffREQ-MRI-20261206-001",
+    "hospital_code": "00412",
+    "hospital_name": "华东第一人民医院影像中心",
+    "emergency_tier": 1,
+    "region_code": "CN-EAST",
+    "target_depot_id": "DEPOT-EAST-01",
+    "volume_raw": "250 L",
+    "connector_raw": "cga580",
+    "purity_raw": "5.5N",
+    "requested_vessels": 2,
+    "notes": "3.0T超导磁体液氦液位降至62%紧急补液"
+  },
+  {
+    "request_id": "REQ-MRI-20261206-002",
+    "hospital_code": "00807",
+    "hospital_name": "金陵中心医院核磁室",
+    "emergency_tier": 2,
+    "region_code": "CN-EAST",
+    "target_depot_id": "DEPOT-EAST-02",
+    "volume_raw": "０．５ m3",
+    "connector_raw": "NW40",
+    "purity_raw": "6N",
+    "requested_vessels": 1,
+    "notes": "全角小数与立方米换算为500L"
+  },
+  {
+    "request_id": "REQ-MRI-20261206-003",
+    "hospital_code": "00193",
+    "hospital_name": "滨海肿瘤医院放射科",
+    "emergency_tier": 1,
+    "region_code": "CN-EAST",
+    "target_depot_id": "DEPOT-EAST-01",
+    "volume_raw": "66.04 gal",
+    "connector_raw": "CGA-580",
+    "purity_raw": "10 ppm",
+    "requested_vessels": 1,
+    "notes": "美制加仑折算250L与10ppm=99.999%纯度"
+  },
+  {
+    "request_id": "REQ-MRI-20261206-004",
+    "hospital_code": "00999",
+    "hospital_name": "某乡镇卫生院占位单",
+    "emergency_tier": 3,
+    "region_code": "CN-EAST",
+    "target_depot_id": "DEPOT-EAST-01",
+    "volume_raw": "N/A",
+    "connector_raw": "未知",
+    "purity_raw": "-",
+    "requested_vessels": 1,
+    "notes": "含空值哨兵的无效请求，应进异常隔离"
+  },
+  {
+    "request_id": "REQ-MRI-20261206-005",
+    "hospital_code": "00518",
+    "hospital_name": "钱塘急救医学中心",
+    "emergency_tier": 2,
+    "region_code": "CN-EAST",
+    "target_depot_id": "DEPOT-EAST-01",
+    "volume_raw": "-120 L",
+    "connector_raw": "KF-25",
+    "purity_raw": "99.999%",
+    "requested_vessels": 1,
+    "notes": "负容积脏请求，应拒绝"
+  }
+]

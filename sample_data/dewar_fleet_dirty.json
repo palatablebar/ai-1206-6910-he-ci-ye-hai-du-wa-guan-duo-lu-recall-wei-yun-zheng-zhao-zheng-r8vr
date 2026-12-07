@@ -1,0 +1,120 @@
+[
+  {
+    "dewar_id": "DW-DIRTY-BOUNDARY-01",
+    "depot_id": "DEPOT-EAST-01",
+    "region_code": "CN-EAST",
+    "volume_liters": 250.0,
+    "connector_std": "CGA-580",
+    "purity_pct": 99.9995,
+    "daily_boiloff_pct": 0.21,
+    "thermal_vector": [0.94, 0.93, 0.92, 0.93, 0.94],
+    "stock_tags": ["mri", "3.0t", "cga-580", "250l"],
+    "historical_position": 2,
+    "exposure_count": 120,
+    "click_count": 40,
+    "distance_km": 14.0,
+    "permits": [
+      {
+        "permit_id": "HZ-EXP-BOUNDARY",
+        "carrier_id": "CAR-DIRTY-01",
+        "dewar_id": "DW-DIRTY-BOUNDARY-01",
+        "hazard_class": "UN1963-HELIUM-REFRIGERATED",
+        "valid_from_utc": "2026-06-01T00:00:00Z",
+        "valid_until_utc": "2026-12-06T08:00:00+08:00",
+        "max_pressure_bar": 6.5,
+        "status": "ACTIVE"
+      }
+    ]
+  },
+  {
+    "dewar_id": "DW-DIRTY-OVERLAP-02",
+    "depot_id": "DEPOT-EAST-01",
+    "region_code": "CN-EAST",
+    "volume_liters": 250.0,
+    "connector_std": "CGA-580",
+    "purity_pct": 99.999,
+    "daily_boiloff_pct": 0.22,
+    "thermal_vector": [0.90, 0.90, 0.89, 0.91, 0.90],
+    "stock_tags": ["mri", "3.0t", "cga-580", "250l"],
+    "historical_position": 4,
+    "exposure_count": 90,
+    "click_count": 20,
+    "distance_km": 19.0,
+    "permits": [
+      {
+        "permit_id": "HZ-OVL-A",
+        "carrier_id": "CAR-DIRTY-02",
+        "dewar_id": "DW-DIRTY-OVERLAP-02",
+        "hazard_class": "CLASS-2.2-NONFLAMMABLE-CRYO",
+        "valid_from_utc": "2026-11-01T00:00:00Z",
+        "valid_until_utc": "2026-12-20T00:00:00Z",
+        "max_pressure_bar": 6.0,
+        "status": "ACTIVE"
+      },
+      {
+        "permit_id": "HZ-OVL-B",
+        "carrier_id": "CAR-DIRTY-02",
+        "dewar_id": "DW-DIRTY-OVERLAP-02",
+        "hazard_class": "CLASS-2.2-NONFLAMMABLE-CRYO",
+        "valid_from_utc": "2026-12-10T00:00:00Z",
+        "valid_until_utc": "2027-01-15T00:00:00Z",
+        "max_pressure_bar": 6.0,
+        "status": "ACTIVE"
+      }
+    ]
+  },
+  {
+    "dewar_id": "DW-DIRTY-BOILOFF-03",
+    "depot_id": "DEPOT-EAST-01",
+    "region_code": "CN-EAST",
+    "volume_liters": 250.0,
+    "connector_std": "CGA-580",
+    "purity_pct": 99.9995,
+    "daily_boiloff_pct": 0.88,
+    "thermal_vector": [0.45, 0.42, 0.40, 0.51, 0.48],
+    "stock_tags": ["mri", "3.0t", "cga-580", "250l", "vacuum-leak"],
+    "historical_position": 1,
+    "exposure_count": 300,
+    "click_count": 35,
+    "distance_km": 10.0,
+    "permits": [
+      {
+        "permit_id": "HZ-VALID-03",
+        "carrier_id": "CAR-DIRTY-03",
+        "dewar_id": "DW-DIRTY-BOILOFF-03",
+        "hazard_class": "UN1963-HELIUM-REFRIGERATED",
+        "valid_from_utc": "2026-01-01T00:00:00Z",
+        "valid_until_utc": "2027-06-01T00:00:00Z",
+        "max_pressure_bar": 6.5,
+        "status": "ACTIVE"
+      }
+    ]
+  },
+  {
+    "dewar_id": "DW-CLEAN-TAIL-04",
+    "depot_id": "DEPOT-EAST-01",
+    "region_code": "CN-EAST",
+    "volume_liters": 250.0,
+    "connector_std": "CGA-580",
+    "purity_pct": 99.9999,
+    "daily_boiloff_pct": 0.12,
+    "thermal_vector": [0.99, 0.98, 0.97, 0.98, 0.98],
+    "stock_tags": ["mri", "3.0t", "cga-580", "250l", "new-jacket"],
+    "historical_position": 14,
+    "exposure_count": 18,
+    "click_count": 11,
+    "distance_km": 22.0,
+    "permits": [
+      {
+        "permit_id": "HZ-VALID-04",
+        "carrier_id": "CAR-CLEAN-04",
+        "dewar_id": "DW-CLEAN-TAIL-04",
+        "hazard_class": "UN1963-HELIUM-REFRIGERATED",
+        "valid_from_utc": "2026-02-01T00:00:00Z",
+        "valid_until_utc": "2027-08-01T00:00:00Z",
+        "max_pressure_bar": 6.8,
+        "status": "ACTIVE"
+      }
+    ]
+  }
+]

@@ -1,0 +1,16 @@
+services:
+  helium-dewar-recall:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "19410:8000"
+    environment:
+      HELIUM_DB_PATH: "/tmp/helium_dewar_recall.sqlite3"
+      HELIUM_POLICY_PATH: "/app/configs/hazmat_policy.json"
+      HELIUM_FLEET_PATH: "/app/configs/dewar_fleet_seed.json"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
